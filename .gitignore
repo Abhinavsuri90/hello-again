@@ -1,0 +1,16 @@
+data/
+research/
+AI_USAGE.md
+.env
+.env.*
+kaggle.json
+credentials.json
+*.pem
+*.key
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+node_modules/
+.DS_Store
+.claude/
+.public/
