@@ -102,7 +102,7 @@ function draw() {
   chart(k);
   for (const b of document.querySelectorAll("[data-tab]")) { const t = b.dataset.tab; b.textContent = { ask: `Ask today (${k})`, thank: `Say thank you (${groups.thank.length})`, rest: `Leave alone (${groups.rest.length})` }[t]; b.setAttribute("aria-selected", t === tab); }
   $("#tab-note").textContent = { ask: "These people gave before and have been quiet for a year or more. Open a name to see the message.", thank: "They gave in the past year. Thank them and don't ask again yet.", rest: "Messaged in the last 90 days, or asked not to be contacted." }[tab];
-  $("#news-wrap").hidden = tab !== "thank" || !groups.thank.length; $("#news-pet").textContent = bill.pet;
+  $("#news-wrap").hidden = tab !== "thank" || !groups.thank.length; $("#news-pet").textContent = bill.pet; $("#news").placeholder = `${bill.pet} is eating again`; if (groups.thank.length) $("#news-preview").textContent = `Message to ${groups.thank[0].name}:\n${thanks(groups.thank[0])}`;
   const items = tab === "ask" ? list.slice(0, 200).map(row) : groups[tab].slice(0, 200).map(plain);
   $("#people").replaceChildren(...(items.length ? items : [el("li", { className: "plain", textContent: tab === "ask" ? "Nobody to ask today." : "Nobody here yet." })])); const all = tab === "ask" ? k : groups[tab].length; if (all > 200) $("#people").append(el("li", { className: "plain", textContent: `Showing the first 200 of ${all.toLocaleString("en-MY")}.${tab === "ask" ? " Download the list to get everyone." : ""}` })); $("#csv").hidden = $("#sent-all").hidden = tab !== "ask" || !k; open = null;
 }

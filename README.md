@@ -19,7 +19,7 @@ All donors in the demo are invented and all payments are pretend.
 
 ## Results
 
-Money raised per 1,000 messages, on 96,367 past donors the model had never seen:
+Money given per 1,000 messages, by 96,367 past donors the model had never seen:
 
 | Who gets a message | US$ |
 |---|---|
@@ -49,6 +49,20 @@ python src/ship_model.py holdout            # writes docs/model.json
 
 Download `cup98lrn.zip`, `cup98val.zip` and `valtargt.txt` from the
 [UCI archive](https://kdd.ics.uci.edu/databases/kddcup98/kddcup98.html) into `data/kdd98/` first.
+
+## Retrain it on your own donors
+
+```
+python src/retrain.py gifts.csv --asked 2026-06-01 --out docs/model.json
+```
+
+`gifts.csv` has three columns: `date`, `donor` (a name or any code) and `amount`. `--asked` is the day a round of messages
+went out. The script learns who gave in the 90 days after it, and compares the new model with the one in use on donors it
+did not train on. It saves the new model only if it is clearly better, and it needs at least 200 donors who gave again.
+Training takes a few seconds on a laptop. The app needs no change, because `docs/model.json` keeps the same format.
+
+`docs/model.json` holds, for each of the 14 inputs, up to 41 points that map it to a score, and the weights of two linear
+models: `give` (the chance of a gift) and `size` (the log of its amount).
 
 ## Data and licence
 
