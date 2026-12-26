@@ -18,7 +18,7 @@ with sync_playwright() as p:
         if g.locator("#paste").is_hidden(): g.click("#paste-toggle")
         g.fill("#text", t); g.click("#read")
     LIST = "Date,Name,Amount\n01/02/2024,Lim Mei,50\n01/03/2024,Raj Kumar,40\n01/03/2024,Siti Ali,30\n"
-    g.goto(URL); g.wait_for_selector("#people summary"); ok("sample list loads", "180 people" in txt("#status"), txt("#status"))
+    g.goto(URL); g.wait_for_selector("#people summary"); ok("the shelter sample loads first", "5,000 people" in txt("#status") and "Ask today (786)" in txt("[data-tab=ask]"), txt("#status")); g.click("#sample"); ok("the small sample loads", "180 people" in txt("#status"), txt("#status"))
     half = txt("#expect"); g.select_option("#response", "1"); ok("the forecast follows the stated assumption", txt("#expect") != half); g.select_option("#response", "0.5")
     paste(LIST); who = first(); g.click("#people summary"); g.click(".compose >> text=Don't contact again"); ok("a person who said no leaves the list", first() != who)
     g.click("#people summary"); two = first(); g.click(".compose >> text=Mark as sent"); paste(LIST + "01/04/2024,Wong Li,20\n")
