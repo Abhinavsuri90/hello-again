@@ -1,5 +1,6 @@
 """Clicks through the app in a real browser. Usage: python tests/browser.py [url]"""
 import functools, glob, http.server, os, sys, threading
+from urllib import parse
 from playwright.sync_api import sync_playwright
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); n = 0
 def ok(name, cond, got=""):
@@ -32,6 +33,8 @@ with sync_playwright() as p:
     with c.expect_page() as pop: g.click(".compose >> text=See the donor's page")
     d = pop.value; d.wait_for_selector("#go"); d.click("#go"); ok("the pretend gift is recorded", "pretend gift is recorded" in d.inner_text("#done")); g.wait_for_timeout(300)
     ok("the gift reaches the rescuer's page and the donor moves", "still owed" in txt("#owe-title") and "given since" in txt("#owe-note") and first() != donor, txt("#owe-note"))
+    tab("thank"); g.fill("#news", "She is eating again"); m = parse.unquote(g.locator("#people li a").first.get_attribute("href")); ok("the thank-you names the new gift, the bill and the news", "for Coco's vet bill has arrived" in m and "now down to" in m and "She is eating again. From" in m, m)
+    m = parse.unquote(g.locator("#people li a").nth(1).get_attribute("href")); ok("an earlier donor is thanked for the earlier gift", "you gave in" in m, m); g.fill("#news", ""); tab("ask"); ok("the news box is only on the thank-you tab", g.locator("#news-wrap").is_hidden())
     href = d.url; e = c.new_page(); e.route("**/give.js", lambda r: None); e.goto(href, wait_until="commit"); e.wait_for_selector("#go"); ok("the give button waits until the page is ready", e.locator("#go").is_disabled()); e.close()
     g.fill("[name=pet]", "Milo"); ok("a new animal starts a new bill", "Owed to" in txt("#owe-note"), txt("#owe-note")); g.fill("[name=pet]", "Coco"); ok("the old bill keeps its gift", "given since" in txt("#owe-note"))
     g.click("#sample-big"); ok("long lists say how many are hidden", "first 200" in g.locator("#people li").last.inner_text())

@@ -18,3 +18,5 @@ notebook/model.json
 video/*.mp4
 video/frames/
 video/shots/
+video/voice/
+video/phone.*
