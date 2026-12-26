@@ -15,3 +15,6 @@ node_modules/
 .claude/
 .public/
 notebook/model.json
+video/*.mp4
+video/frames/
+video/shots/
