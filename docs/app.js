@@ -1,8 +1,8 @@
 import { rank, range } from "./model.js";
-import { readDonors, sampleCsv, greeting } from "./donors.js";
+import { readDonors, sampleCsv, greeting, plainName } from "./donors.js";
 import { code, billKey } from "./ids.js";
 const $ = s => document.querySelector(s), today = new Date(), REST = 90, DAY = 864e5;
-const rm = x => "RM" + Math.round(x).toLocaleString("en-MY");
+const rm = x => "RM" + Math.round(x).toLocaleString("en-MY"), sen = x => { const c = Math.round(x * 100) / 100; return "RM" + c.toLocaleString("en-MY", { minimumFractionDigits: c % 1 ? 2 : 0, maximumFractionDigits: 2 }); };
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const count = (n, one, many) => `${n.toLocaleString("en-MY")} ${n === 1 ? one : many}`;
 const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem("ha_" + k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem("ha_" + k, JSON.stringify(v)); } catch { /* private window: keep working without saving */ } } };
@@ -10,30 +10,30 @@ const SAMPLE_BILL = { pet: "Coco", owed: 1840, reason: "surgery on a broken leg"
 
 let bill = store.get("bill", SAMPLE_BILL), text = store.get("list", null), sample = text === null, gave = store.get("gifts", []);
 // Who was messaged and who said no. Kept when a new list is loaded, as short codes and not names. The sample has its own copy.
-const box = () => sample ? "demo_" : "", keep = { sent: {}, no: {}, out: {} }, recall = () => { for (const k in keep) keep[k] = store.get(box() + k, {}); }, save = k => store.set(box() + k, keep[k]);
-const keys = p => [...new Set([p.id, p.phone, p.name.toLowerCase()].filter(Boolean))].map(code), found = (k, p) => { for (const c of keys(p)) if (keep[k][c]) return keep[k][c]; }, mark = (k, p, v) => { for (const c of keys(p)) keep[k][c] = v; }, unmark = (k, p) => { for (const c of keys(p)) delete keep[k][c]; };
+const box = () => sample ? "demo_" : "", keep = { sent: {}, no: {}, out: {}, ok: {} }, recall = () => { for (const k in keep) keep[k] = store.get(box() + k, {}); }, save = k => store.set(box() + k, keep[k]);
+const keys = p => [...new Set([p.id, p.phone, p.name.toLowerCase(), plainName(p.name)].filter(Boolean))].map(code), found = (k, p) => { for (const c of keys(p)) if (keep[k][c]) return keep[k][c]; }, mark = (k, p, v) => { for (const c of keys(p)) keep[k][c] = v; }, unmark = (k, p) => { for (const c of keys(p)) delete keep[k][c]; };
 let response = store.get("response", 0.5), lastSent = [], want = 10;
-let model, people = [], groups = { ask: [], thank: [], rest: [] }, tab = "ask", lang = store.get("lang", "en"), open = null;
+let model, people = [], groups = { ask: [], thank: [], rest: [], check: [] }, k = 0, tab = "ask", lang = store.get("lang", "en"), open = null;
 
 const monthYear = (d, l = lang) => d.toLocaleDateString(l === "ms" ? "ms-MY" : "en-GB", { month: "long", year: "numeric" });
 const firstNames = greeting;
-const link = p => { const b = [bill.pet, +bill.owed, bill.reason, bill.clinic, bill.rescuer, firstNames(p.name), p.ask, code(p.id)]; return new URL("give.html#" + btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(b)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""), location.href).href; };
+const link = p => { const b = [bill.pet, +bill.owed, lang === "ms" && bill.reason_ms || bill.reason, bill.clinic, bill.rescuer, firstNames(p.name), p.ask, code(p.id), raised(), lang]; return new URL("give.html#" + btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(b)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""), location.href).href; };
 
 function message(p) {
-  const last = p.gifts.at(-1), v = { n: firstNames(p.name), m: monthYear(new Date(last.date)), a: rm(last.amount) };
+  const last = p.gifts.at(-1), v = { n: firstNames(p.name), m: monthYear(new Date(last.date)), a: sen(last.amount) };
   return lang === "ms"
-    ? `Hai ${v.n}, saya ${bill.rescuer}. Pada ${v.m}, anda menderma ${v.a} untuk haiwan jagaan kami. Terima kasih!\n\n${bill.pet} kini dirawat di ${bill.clinic}${bill.reason_ms ? " untuk " + bill.reason_ms : ""}. Bil sebanyak ${rm(left())} masih belum dibayar. Jika anda sudi membantu sekali lagi, sudikah anda mempertimbangkan ${rm(p.ask)}?\n${link(p)}\n\nJika tidak, tidak mengapa. Beritahu saya jika anda tidak mahu menerima mesej lagi.`
-    : `Hi ${v.n}, this is ${bill.rescuer}. In ${v.m} you gave ${v.a} to our rescues. Thank you!\n\n${bill.pet} is at ${bill.clinic} for ${bill.reason}, and ${rm(left())} of the bill is still unpaid. If you can help again, would you consider ${rm(p.ask)}?\n${link(p)}\n\nIf not, that's completely fine. Tell me if you'd rather not get these messages.`;
+    ? `Hai ${v.n}, saya ${bill.rescuer}. Pada ${v.m}, anda menderma ${v.a} untuk haiwan jagaan kami. Terima kasih!\n\n${bill.pet} kini dirawat di ${bill.clinic}${bill.reason_ms ? " untuk " + bill.reason_ms : ""}. Bil sebanyak ${sen(left())} masih belum dibayar. Jika anda sudi membantu sekali lagi, sudikah anda mempertimbangkan ${rm(p.ask)}?\n${link(p)}\n\nJika tidak, tidak mengapa. Beritahu saya jika anda tidak mahu menerima mesej lagi.`
+    : `Hi ${v.n}, this is ${bill.rescuer}. In ${v.m} you gave ${v.a} to our rescues. Thank you!\n\n${bill.pet} is at ${bill.clinic} for ${bill.reason}, and ${sen(left())} of the bill is still unpaid. If you can help again, would you consider ${rm(p.ask)}?\n${link(p)}\n\nIf not, that's completely fine. Tell me if you'd rather not get these messages.`;
 }
 const news = () => { const t = $("#news").value.trim(); return t ? " " + t + (/[.!?]$/.test(t) ? "" : ".") : ""; };
 // Someone who has just given is thanked for that gift, not for an old one.
 function thanks(p) {
   const n = firstNames(p.name), now = gave.filter(g => g.id === code(p.id) && g.bill === billKey(bill)).reduce((a, g) => a + g.amount, 0), g = p.gifts.at(-1), ms = lang === "ms";
-  if (now) return ms ? `Hai ${n}, sumbangan ${rm(now)} anda untuk bil rawatan ${bill.pet} telah diterima. Terima kasih! ${left() ? `Baki bil kini ${rm(left())}.` : "Bil ini telah dijelaskan sepenuhnya."}${news()} Salam daripada ${bill.rescuer}.` : `Hi ${n}, your ${rm(now)} for ${bill.pet}'s vet bill has arrived. Thank you! ${left() ? `The bill is now down to ${rm(left())}.` : "The bill is now fully paid."}${news()} From ${bill.rescuer}.`;
-  return ms ? `Hai ${n}, terima kasih atas sumbangan ${rm(g.amount)} pada ${monthYear(new Date(g.date))}. Sumbangan anda amat kami hargai.${news()} Salam daripada ${bill.rescuer}.` : `Hi ${n}, thank you for the ${rm(g.amount)} you gave in ${monthYear(new Date(g.date))}. It means a lot to us.${news()} From ${bill.rescuer}.`;
+  if (now) return ms ? `Hai ${n}, sumbangan ${sen(now)} anda untuk bil rawatan ${bill.pet} telah diterima. Terima kasih! ${left() ? `Baki bil kini ${sen(left())}.` : "Bil ini telah dijelaskan sepenuhnya."}${news()} Salam daripada ${bill.rescuer}.` : `Hi ${n}, your ${sen(now)} for ${bill.pet}'s vet bill has arrived. Thank you! ${left() ? `The bill is now down to ${sen(left())}.` : "The bill is now fully paid."}${news()} From ${bill.rescuer}.`;
+  return ms ? `Hai ${n}, terima kasih atas sumbangan ${sen(g.amount)} pada ${monthYear(new Date(g.date))}. Sumbangan anda amat kami hargai.${news()} Salam daripada ${bill.rescuer}.` : `Hi ${n}, thank you for the ${sen(g.amount)} you gave in ${monthYear(new Date(g.date))}. It means a lot to us.${news()} From ${bill.rescuer}.`;
 }
-const why = p => { const g = p.gifts, l = g.at(-1), fact = `${g.length} gift${g.length > 1 ? "s" : ""}, last ${rm(l.amount)} in ${monthYear(new Date(l.date), "en")}`; return fact + { size: ". Larger gifts", time: ". Gave more recently", habit: g.length > 3 ? ". Gives often" : "" }[p.why]; };
-const raised = () => gave.filter(g => g.bill === billKey(bill)).reduce((a, g) => a + g.amount, 0), left = () => Math.max(0, bill.owed - raised());
+const why = p => { const g = p.gifts, l = g.at(-1), fact = `${g.length} gift${g.length > 1 ? "s" : ""}, last ${sen(l.amount)} in ${monthYear(new Date(l.date), "en")}`; return fact + { size: ". Larger gifts", time: ". Gave more recently", habit: g.length > 3 ? ". Gives often" : "" }[p.why]; };
+const raised = () => gave.filter(g => g.bill === billKey(bill)).reduce((a, g) => a + g.amount, 0), left = () => Math.max(0, Math.round((bill.owed - raised()) * 100) / 100);
 
 function load(t, isSample) {
   const r = readDonors(t, today);
@@ -46,14 +46,15 @@ function load(t, isSample) {
 const status = (t, bad = false) => { $("#status").textContent = t; $("#status").classList.toggle("bad", bad); };
 
 function sort() {
-  groups = { ask: [], thank: [], rest: [] };
+  groups = { ask: [], thank: [], rest: [], check: [] }; const most = Math.max(1, Math.round(left()));
   const given = new Set(gave.map(g => g.id));
   for (const p of rank(people, model, today)) {
-    const when = found("sent", p);
+    const when = found("sent", p); p.ask = Math.min(p.ask, most);
+    if (p.check && !found("ok", p)) { groups.check.push(p); continue; }
     if (found("no", p)) groups.rest.push({ ...p, note: "Asked not to be contacted" });
-    else if (given.has(code(p.id))) groups.thank.unshift({ ...p, note: `Gave ${rm(gave.filter(g => g.id === code(p.id)).reduce((a, g) => a + g.amount, 0))} just now` });
+    else if (given.has(code(p.id))) groups.thank.unshift({ ...p, note: `Gave ${sen(gave.filter(g => g.id === code(p.id)).reduce((a, g) => a + g.amount, 0))} just now` });
     else if (when && today - when < REST * DAY) groups.rest.push({ ...p, note: `Messaged ${new Date(when).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}. Rests until ${new Date(when + REST * DAY).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` });
-    else if (p.months < 12) groups.thank.push({ ...p, note: `Gave ${rm(p.gifts.at(-1).amount)} in ${monthYear(new Date(p.gifts.at(-1).date), "en")}` });
+    else if (p.months < 12) groups.thank.push({ ...p, note: `Gave ${sen(p.gifts.at(-1).amount)} in ${monthYear(new Date(p.gifts.at(-1).date), "en")}` });
     else groups.ask.push(p);
   }
 }
@@ -95,28 +96,36 @@ function plain(p) {
 }
 
 function draw() {
-  sort(); const a = groups.ask, c = $("#count"); const k = Math.min(want, a.length), list = a.slice(0, k); c.max = Math.max(1, a.length); c.value = Math.max(1, k); const r = range(list, response), pct = Math.min(100, raised() / bill.owed * 100);
-  $("#owe-title").textContent = left() ? `${bill.pet}'s bill: ${rm(left())} still owed` : `${bill.pet}'s bill is paid`; $("#bar").style.width = pct + "%";
-  $("#owe-note").textContent = raised() ? `${rm(raised())} of ${rm(bill.owed)} given since you started.` : `Owed to ${bill.clinic} for ${bill.reason}.`;
-  $("#count-n").textContent = k; $("#expect").replaceChildren(...(k ? [el("b", { textContent: `About ${rm(r.mean)} expected` }), `${r.high ? `, usually between ${rm(r.low)} and ${rm(r.high)}` : " on average"}. ${r.none > .02 ? `There is a ${Math.round(r.none * 100)}% chance that nobody gives.` : ""}`] : ["Nobody is due a message today."]));
-  chart(k);
+  sort(); const a = groups.ask, c = $("#count"), paid = !left(), midnight = new Date().setHours(0, 0, 0, 0), done = people.filter(p => found("sent", p) >= midnight).length;
+  k = paid ? 0 : Math.max(0, Math.min(want - done, a.length)); const list = a.slice(0, k); c.max = Math.max(1, a.length + done); c.value = Math.max(1, Math.min(want, a.length + done)); c.disabled = paid || a.length + done < 2;
+  const r = range(list, response), pct = Math.min(100, raised() / bill.owed * 100), empty = paid ? `${bill.pet}'s bill is paid, so there is nobody to ask. Enter the next bill above.` : done && a.length ? `You have sent today's ${count(done, "message", "messages")}. Move the slider to message more people today.` : "Nobody to ask today.";
+  $("#owe-title").textContent = left() ? `${bill.pet}'s bill: ${sen(left())} still owed` : `${bill.pet}'s bill is paid`; $("#bar").style.width = pct + "%";
+  $("#owe-note").textContent = raised() ? `${sen(raised())} of ${sen(bill.owed)} given since you started.` : `Owed to ${bill.clinic} for ${bill.reason}.`;
+  $("#count-n").textContent = Math.min(want, a.length + done) + (done ? ` (${done} sent)` : ""); $("#expect").replaceChildren(...(k ? [el("b", { textContent: `About ${rm(r.mean)} expected` }), `${r.high ? `, usually between ${rm(r.low)} and ${rm(r.high)}` : " on average"}. ${r.none > .02 ? `There is a ${Math.round(r.none * 100)}% chance that nobody gives.` : ""}`] : [empty]));
+  $("#chart-box").hidden = a.length < 20; $("#few").hidden = !a.length || a.length >= 20; chart(k);
   for (const b of document.querySelectorAll("[data-tab]")) { const t = b.dataset.tab; b.textContent = { ask: `Ask today (${k})`, thank: `Say thank you (${groups.thank.length})`, rest: `Leave alone (${groups.rest.length})` }[t]; b.setAttribute("aria-selected", t === tab); }
   $("#tab-note").textContent = { ask: "These people gave before and have been quiet for a year or more. Open a name to see the message.", thank: "They gave in the past year. Thank them and don't ask again yet.", rest: "Messaged in the last 90 days, or asked not to be contacted." }[tab];
+  $("#check").hidden = !groups.check.length; $("#check-list").replaceChildren(...groups.check.slice(0, 20).map(p => {
+    const put = (n, t) => { const b = el("button", { textContent: t }); b.setAttribute("aria-label", `${t}: ${p.name}`); b.onclick = () => { mark(n, p, 1); save(n); if (n === "out") people = people.filter(q => q.id !== p.id); draw(); }; return b; };
+    return el("li", { className: "plain" }, el("b", { textContent: p.name }), el("span", { className: "small fact", textContent: `${sen(Math.max(...p.gifts.map(g => g.amount)))}, ${p.check}` }), el("span", { className: "row", style: "margin:0" }, put("ok", "A donor"), put("out", "Not a donor")));
+  }));
+  $("#back").hidden = !sample || store.get("list", null) === null;
   $("#news-wrap").hidden = tab !== "thank" || !groups.thank.length; $("#news-pet").textContent = bill.pet; $("#news").placeholder = `${bill.pet} is eating again`; if (groups.thank.length) $("#news-preview").textContent = `Message to ${groups.thank[0].name}:\n${thanks(groups.thank[0])}`;
   const items = tab === "ask" ? list.slice(0, 200).map(row) : groups[tab].slice(0, 200).map(plain);
-  $("#people").replaceChildren(...(items.length ? items : [el("li", { className: "plain", textContent: tab === "ask" ? "Nobody to ask today." : "Nobody here yet." })])); const all = tab === "ask" ? k : groups[tab].length; if (all > 200) $("#people").append(el("li", { className: "plain", textContent: `Showing the first 200 of ${all.toLocaleString("en-MY")}.${tab === "ask" ? " Download the list to get everyone." : ""}` })); $("#csv").hidden = $("#sent-all").hidden = tab !== "ask" || !k; open = null;
+  $("#people").replaceChildren(...(items.length ? items : [el("li", { className: "plain", textContent: tab === "ask" ? empty : "Nobody here yet." })])); const all = tab === "ask" ? k : groups[tab].length; if (all > 200) $("#people").append(el("li", { className: "plain", textContent: `Showing the first 200 of ${all.toLocaleString("en-MY")}.${tab === "ask" ? " Download the list to get everyone." : ""}` })); $("#csv").hidden = $("#sent-all").hidden = tab !== "ask" || !k; open = null;
 }
 
 const f = $("#bill"); for (const k in SAMPLE_BILL) f.elements[k].value = bill[k] ?? "";
-f.oninput = () => { const ok = f.checkValidity(); $("#bill-error").hidden = ok; if (!ok) return; bill = Object.fromEntries(new FormData(f)); bill.owed = Math.max(1, Math.round(+bill.owed)); store.set("bill", bill); draw(); }; f.onsubmit = e => { e.preventDefault(); f.reportValidity(); };
+f.oninput = () => { const ok = f.checkValidity(); $("#bill-error").hidden = ok; if (!ok) return; bill = Object.fromEntries(new FormData(f)); bill.owed = Math.max(1, Math.round(+bill.owed * 100) / 100); store.set("bill", bill); draw(); }; f.onsubmit = e => { e.preventDefault(); f.reportValidity(); };
 const take = t => { if (load(t, false)) { store.set("list", t); want = 10; draw(); } };
 $("#file").onchange = async e => { const x = e.target.files[0]; if (!x) return; if (x.size > 2e7) return status("This file is over 20 MB. Export a shorter date range.", true); if (/\.(xlsx?|pdf)$/i.test(x.name)) return status("Please save it as CSV first.", true); take(await x.text()); e.target.value = ""; };
 $("#paste-toggle").onclick = () => { $("#paste").hidden = !$("#paste").hidden; if (!$("#paste").hidden) $("#text").focus(); }; $("#read").onclick = () => take($("#text").value);
-const reset = (n = 180) => { ["list", "gifts", "demo_sent", "demo_no", "demo_out"].forEach(k => localStorage.removeItem("ha_" + k)); gave = []; load(sampleCsv(today, n), true); sort(); want = n > 1000 ? Math.round(groups.ask.length / 5) : 10; draw(); };
-$("#sample").onclick = () => reset(); $("#sample-big").onclick = () => reset(5000); $("#forget").onclick = () => { reset(); status("Your list is deleted from this device. To keep your promise to people who said no, only a short code for each is kept. The sample list is showing."); };
+const show = n => { ["demo_sent", "demo_no", "demo_out", "demo_ok"].forEach(x => localStorage.removeItem("ha_" + x)); if (sample) { gave = []; localStorage.removeItem("ha_gifts"); } load(sampleCsv(today, n), true); sort(); want = n > 1000 ? Math.round(groups.ask.length / 5) : 10; draw(); };
+$("#sample").onclick = () => show(180); $("#sample-big").onclick = () => show(5000); $("#back").onclick = () => { load(store.get("list", ""), false); want = 10; draw(); };
+$("#forget").onclick = () => { localStorage.removeItem("ha_list"); sample = true; show(180); status("Your list is deleted from this device. To keep your promise to people who said no, only a short code for each is kept. The sample list is showing."); };
 $("#news").oninput = draw; $("#count").oninput = e => { want = +e.target.value; draw(); }; $("#response").value = String(response); $("#response").onchange = e => { response = +e.target.value; store.set("response", response); draw(); };
-$("#sent-all").onclick = () => { lastSent = groups.ask.slice(0, want); const t = Date.now(); lastSent.forEach(p => mark("sent", p, t)); save("sent"); draw(); const n = lastSent.length, u = el("button", { className: "link", textContent: "Undo" }); u.onclick = () => { lastSent.forEach(p => unmark("sent", p)); save("sent"); draw(); }; $("#tab-note").replaceChildren(`${count(n, "person", "people")} marked as sent. They rest for 90 days. `, u); };
+$("#sent-all").onclick = () => { lastSent = groups.ask.slice(0, k); const t = Date.now(); lastSent.forEach(p => mark("sent", p, t)); save("sent"); draw(); const n = lastSent.length, u = el("button", { className: "link", textContent: "Undo" }); u.onclick = () => { lastSent.forEach(p => unmark("sent", p)); save("sent"); draw(); }; $("#tab-note").replaceChildren(`${count(n, "person", "people")} marked as sent. They rest for 90 days. `, u); };
  for (const b of document.querySelectorAll("[data-tab]")) b.onclick = () => { tab = b.dataset.tab; draw(); };
-$("#csv").onclick = () => { const q = s => `"${String(s).replace(/^([=+\-@])/, "'$1").replace(/"/g, '""')}"`, t = ["Order,Name,Phone,Suggested RM,Chance,Message", ...groups.ask.slice(0, want).map((p, i) => [i + 1, q(p.name), q(p.phone), p.ask, p.chance.toFixed(3), q(message(p))].join(","))].join("\n"); const a = el("a", { href: URL.createObjectURL(new Blob(["\ufeff" + t], { type: "text/csv" })), download: "hello-again-today.csv" }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e3); };
+$("#csv").onclick = () => { const q = s => `"${String(s).replace(/^([=+\-@])/, "'$1").replace(/"/g, '""')}"`, t = ["Order,Name,Phone,Suggested RM,Chance,Message", ...groups.ask.slice(0, k).map((p, i) => [i + 1, q(p.name), q(p.phone), p.ask, p.chance.toFixed(3), q(message(p))].join(","))].join("\n"); const a = el("a", { href: URL.createObjectURL(new Blob(["\ufeff" + t], { type: "text/csv" })), download: "hello-again-today.csv" }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e3); };
 addEventListener("storage", e => { if (e.key === "ha_gifts") { gave = store.get("gifts", []); draw(); } });
 try { model = await (await fetch("model.json")).json(); if (!load(text ?? sampleCsv(today), sample)) load(sampleCsv(today), true); draw(); } catch (e) { console.error(e); status("The page could not load its model. Refresh to try again.", true); }

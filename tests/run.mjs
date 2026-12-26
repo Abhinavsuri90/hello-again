@@ -59,6 +59,9 @@ ok("Malaysian names are greeted properly", () => {
 ok("a list without a header still works", () => assert.equal(readDonors("01/02/2025;Mei Lin;25\n02/03/2025;Raj;30", today).donors.length, 2));
 ok("empty and nonsense files give a clear message", () => { assert.ok(readDonors("", today).error); assert.ok(readDonors("lorem ipsum\ndolor", today).error); });
 ok("names that look like code stay plain text", () => assert.ok(!tidyName("<img src=x onerror=alert(1)>").includes("*")));
+ok("every invented donor has a different name", () => {
+  for (const n of [180, 5000]) assert.equal(new Set(sampleCsv(today, n).split("\n").slice(1).map(r => r.split(",")[1])).size, n);
+});
 ok("the sample list ranks cleanly", () => {
   const d = readDonors(sampleCsv(today), today).donors, r = rank(d, model, today);
   assert.ok(d.length > 150); assert.ok(r.every(x => x.chance > 0 && x.chance < .5 && x.ask >= 5 && Number.isFinite(x.value)));

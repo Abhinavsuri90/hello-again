@@ -8,7 +8,7 @@ header .wrap{display:flex;align-items:center;justify-content:space-between;gap:1
 nav a{color:var(--soft);margin-left:18px;text-decoration:none}nav a:hover{color:var(--green);text-decoration:underline}
 h1{font-size:clamp(28px,4.4vw,42px);line-height:1.12;letter-spacing:-.02em;margin:14px 0 10px;max-width:19ch;text-wrap:balance}
 h2{font-size:22px;letter-spacing:-.01em;margin:0 0 4px}h3{font-size:16px;margin:0}
-p{margin:0 0 12px}.lead{font-size:18px;color:var(--soft);max-width:60ch}.small{font-size:14px;color:var(--soft)}
+p{margin:0 0 12px}h1,h2,b,p,td{overflow-wrap:anywhere}#today{scroll-margin-top:10px}.lead{font-size:18px;color:var(--soft);max-width:60ch}.small{font-size:14px;color:var(--soft)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:20px}
 .setup{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:22px 0}
 label{display:block;font-size:14px;color:var(--soft);margin-top:10px}
