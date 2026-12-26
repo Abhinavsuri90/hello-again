@@ -15,7 +15,7 @@ All donors in the demo are invented and all payments are pretend.
 1. The app turns each person's gift dates and amounts into 14 numbers, such as months since the last gift.
 2. Two small linear models estimate the chance of another gift and its likely size. The model file is 6 KB.
 3. People are listed by expected gift. Anyone who gave in the past 12 months gets a thank-you instead of a request.
-   Anyone messaged in the last 90 days, or who asked to be left alone, is not listed.
+   Anyone marked as messaged in the last 90 days, or marked "Don't contact again", is not listed.
 
 ## Results
 
@@ -33,13 +33,15 @@ Money raised per 1,000 messages, on 96,367 past donors the model had never seen:
 - The training donors were American and were asked by post in 1997. Results by WhatsApp in Malaysia are not yet known.
 - About 5 in 100 people gave. Most messages bring no gift.
 - With a few hundred donors, luck matters more than the order.
-- For people who have given only once, sorting by the size of that gift works better than the model.
+- For people who have given only once, the model did little better than messaging everyone. Sorting by the size of that
+  gift worked better.
 
 ## Run it
 
 ```
 cd docs && python3 -m http.server 8000      # the app
 node tests/run.mjs                          # checks
+pip install playwright && playwright install chromium && python tests/browser.py   # checks in a real browser
 pip install -r requirements.txt             # the model
 python src/ship_model.py cv
 python src/ship_model.py holdout            # writes docs/model.json
@@ -51,6 +53,7 @@ Download `cup98lrn.zip`, `cup98val.zip` and `valtargt.txt` from the
 ## Data and licence
 
 Donor data: Parsa, I. (1998). KDD Cup 1998 [Dataset]. UCI Machine Learning Repository.
-https://doi.org/10.24432/C5401H, CC BY 4.0. The data is not included here.
+https://doi.org/10.24432/C5401H, CC BY 4.0. The full data is not included. `tests/parity.json` holds 14 derived numbers
+for each of 300 donors, used to check the browser model.
 
 Code: MIT.

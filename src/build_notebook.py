@@ -151,13 +151,14 @@ def rules(d):
 def raised(gift, s, cap=0.2):
     return gift[np.argsort(-np.asarray(s), kind="stable")[:int(round(cap * len(gift)))]].mean() * 1000
 
-rows = []
+rows, once = [], []
 for k, (tr, te) in enumerate(StratifiedKFold(5, shuffle=True, random_state=7).split(learn, learn.gave)):
     a, b = learn.iloc[tr], learn.iloc[te]; g = b.gift.values
-    r = {"Everyone": g.mean() * 1000, **{n: raised(g, s) for n, s in rules(b).items()}, "Hello Again (linear)": raised(g, predict(fit(a), b)[2]), "Boosted trees": raised(g, trees(a, b))}
-    rows.append(r)
+    r = {"Everyone": g.mean() * 1000, **{n: raised(g, s) for n, s in rules(b).items()}, "Hello Again (linear)": raised(g, (v := predict(fit(a), b)[2])), "Boosted trees": raised(g, trees(a, b))}
+    o = b.gifts.values == 1; once.append((raised(g[o], v[o]), raised(g[o], b.last_amount.values[o].astype(float)), g[o].mean() * 1000)); rows.append(r)
 cv = pd.DataFrame(rows).agg(["mean", "std"]).T.sort_values("mean")
 print("Five folds on the learning rows: US$ per 1,000 messages, top 20%"); print(cv.round(0).astype(int).to_string())
+print("\\nOnly people who gave once: model %.0f | largest last gift %.0f | everyone %.0f" % tuple(np.mean(once, axis=0)))
 """)
 md("""
 The linear model and the boosted trees are level, so we ship the linear one: smaller, and easier to explain to a donor
@@ -227,8 +228,10 @@ for n, m in seg.items():
 print(pd.DataFrame(rows, columns=["group", "people", "model", "largest last gift", "everyone", "chance said %", "chance real %"]).round(1).to_string(index=False))
 """)
 md("""
-For people who have **given only once**, sorting by the size of that gift does better than the model. One gift says little
-about habit. In every other group shown, the model leads.
+For people who have **given only once**, the model is of little use here: $724, against $719 for messaging everyone and
+$827 for sorting by the size of that one gift. In the learning folds (section 3) the same gap was small, $878 against
+$900, so we did not add a special rule. Adding one now, because of what the test rows show, would be tuning on the test.
+In every other group shown, the model leads.
 
 ## 7. A rescuer has 200 donors, not 96,000
 
@@ -243,7 +246,8 @@ for n in (100, 200, 500, 2000):
 print(pd.DataFrame(rows, columns=["donors", "messages", "model $", "largest last gift $", "random $", "model beats random %", "model raised nothing %"]).round(0).astype(int).to_string(index=False))
 """)
 md("""
-On average the order helps at every size, but one small list is mostly luck. That is why the app shows a range and the
+On average the order helps at every size, but one small list is mostly luck. With 100 donors, the model beat a random
+order less than half the time, because often neither raised anything. That is why the app shows a range and the
 chance of raising nothing, and why the strongest use is a shelter, or PetFinder.my itself, with thousands of past donors.
 
 ## 8. Is the suggested amount sensible?
@@ -305,10 +309,19 @@ expected gift per message in the test, written as a share of a typical past gift
 py("""
 page_kb, visits = 40, 20                                    # rounded-up page weight; assumed visits per user a month
 gb = 1000 * visits * page_kb / 1e6
-print(f"Hosting for 1,000 active users: {gb:.1f} GB a month. Free on GitHub Pages; about ${gb * 0.09:.2f} at an assumed US$0.09 per GB elsewhere. Model cost: $0.")
-share = raised(gift, value) / 1000 / test.last_amount.median(); print(f"Measured: each message to the top 20% brought {share:.3f} of a typical last gift\\n")
+print(f"Traffic for 1,000 active users: {gb:.1f} GB a month. Model cost: $0, it runs on the user's device.")
+top = np.argsort(-value, kind="stable")[:int(round(0.2 * len(value)))]; gives, last = (gift[top] > 0).mean(), test.last_amount.median()
+share = gift[top].mean() / last; print(f"Measured, top 20%: {gives:.1%} gave, and each message brought {share:.3f} of a typical last gift\\n")
 sc = pd.DataFrame({"messages per rescuer a month (assumed)": [10, 20, 40], "typical past gift, RM (assumed)": [20, 30, 50], "response compared with the test (assumed)": [0.25, 0.5, 1.0]}, index=["low", "base", "high"])
-sc["RM raised a month per 1,000 rescuers"] = (1000 * sc.iloc[:, 0] * sc.iloc[:, 1] * sc.iloc[:, 2] * share).round(-2).astype(int); print(sc.T.to_string())
+m, t, r_ = (sc.iloc[:, i] for i in range(3))
+sc["quiet donors each rescuer needs"] = (m * 3 / 0.2).astype(int)          # 90 days' messages are the top 20% of the list
+sc["gifts a month"] = (1000 * m * gives * r_).round().astype(int); sc["RM given a month"] = (1000 * m * t * r_ * share).round(-1).astype(int)
+sc["RM payment fees (3% + RM1 a gift)"] = (0.03 * sc["RM given a month"] + sc["gifts a month"]).round(-1).astype(int)
+sc["RM left for clinics"] = sc["RM given a month"] - sc["RM payment fees (3% + RM1 a gift)"]; print("Per 1,000 active rescuers"); print(sc.T.to_string())
+quiet, t, r_ = 3927, 50, 0.5; k = int(0.2 * quiet)
+print(f"\\nOne shelter with 5,000 past donors, {quiet:,} of them quiet, messaging {k} of them once (typical gift RM{t}, assumed; half the test response, assumed)")
+for n in ("Hello Again", "Recent, often and large", "Recent and often", "Everyone"):
+    print(f"  {n:24s} RM{k * t * r_ * res.loc[n, 'top 20%'] / 1000 / last:,.0f}")
 """)
 md("""
 ## What this does and does not show

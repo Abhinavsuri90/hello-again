@@ -1,15 +1,28 @@
 // Reads a donor list or a bank / e-wallet statement. Nothing leaves the device.
 const MONTHS = { jan: 0, feb: 1, mac: 2, mar: 2, apr: 3, mei: 4, may: 4, jun: 5, jul: 6, ogo: 7, aug: 7, sep: 8, okt: 9, oct: 9, nov: 10, dis: 11, dec: 11 };
 
-export function parseDate(t) {
+export function parseDate(t, monthFirst = false) {
   t = String(t).trim(); let m, y, mo, d;
   if ((m = t.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/))) [y, mo, d] = [+m[1], +m[2] - 1, +m[3]];
-  else if ((m = t.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})\b/))) [d, mo, y] = [+m[1], +m[2] - 1, +m[3]];
+  else if ((m = t.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})\b/))) [d, mo, y] = monthFirst ? [+m[2], +m[1] - 1, +m[3]] : [+m[1], +m[2] - 1, +m[3]];
   else if ((m = t.match(/^(\d{1,2})[-\s]([A-Za-z]{3})[A-Za-z]*[-\s,]+(\d{4}|\d{2})\b/))) [d, mo, y] = [+m[1], MONTHS[m[2].toLowerCase()], +m[3]];
   else return null;
   if (y < 100) y += 2000;
   const v = new Date(y, mo, d);
   return v.getFullYear() === y && v.getMonth() === mo && v.getDate() === d ? v : null;
+}
+
+// Month first only if some date can be read no other way, and none can only be day first.
+export function isMonthFirst(dates) {
+  const parts = dates.map(t => String(t).trim().match(/^(\d{1,2})[-/.](\d{1,2})[-/.]\d{2,4}/)).filter(Boolean);
+  return parts.some(m => +m[2] > 12 && +m[1] <= 12) && !parts.some(m => +m[1] > 12);
+}
+
+// Malaysian mobile numbers in one form. Excel drops the first zero, or turns long numbers into 6.01E+10, which cannot be recovered.
+export function parsePhone(t) {
+  const s = String(t ?? "").trim(); if (/\de\+?\d/i.test(s)) return "";
+  const n = s.replace(/\D/g, ""); if (n.length < 8) return "";
+  return n.startsWith("0") ? "6" + n : /^1\d{8,9}$/.test(n) ? "60" + n : n;
 }
 
 export function parseAmount(t) {
@@ -20,7 +33,7 @@ export function parseAmount(t) {
 }
 
 export function splitRows(text) {
-  const first = text.split(/\r?\n/).find(l => l.trim()) || "", sep = ["\t", ";", ","].sort((a, b) => first.split(b).length - first.split(a).length)[0];
+  const top = text.split(/\r?\n/).filter(l => l.trim()).slice(0, 15), sep = ["\t", ";", ","].map(c => [c, Math.max(0, ...top.map(l => l.split(c).length))]).sort((a, b) => b[1] - a[1])[0][0];
   const rows = []; let row = [], cell = "", q = false;
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
@@ -34,11 +47,25 @@ export function splitRows(text) {
   return rows.filter(r => r.some(Boolean));
 }
 
+// Column names, best match first.
 const HEAD = {
-  date: /date|tarikh/i, name: /name|nama|donor|sender|from|description|details|butiran|keterangan|reference/i,
-  amount: /credit|money in|amount|jumlah|amaun|gift|rm/i, phone: /phone|mobile|telefon|whatsapp|tel/i,
+  date: [/date|tarikh/i],
+  amount: [/credit|kredit|money in|deposit|masuk/i, /amount|jumlah|amaun|gift|donation|sumbangan|\brm\b|myr/i],
+  name: [/name|nama/i, /donor|penderma|sender|payer|\bfrom\b/i, /description|details|butiran|keterangan|particulars/i, /reference|rujukan/i],
+  phone: [/phone|mobile|telefon|whatsapp|\btel\b/i],
 };
-const NOISE = /\b(duitnow|qr|instant|transfer|ibg|fpx|payment|bayaran|pindahan|from|dari|daripada|fund|received|credit|tng|ewallet|e-wallet|mbb|cimb|rhb|ref|no)\b|\d{6,}|[*#:|/_]+/gi;
+const NOT = { date: /update/i, amount: /date|tarikh|balance|baki|debit|currency|\bid\b/i, name: /\b(id|no|code|number)\b|date|tarikh|amount|jumlah/i, phone: /model/i };
+const KIND = /^\s*(dr\s*\/\s*cr|cr\s*\/\s*dr|debit\s*\/\s*credit|credit\s*\/\s*debit|type|jenis|indicator)\s*$/i;
+
+function columns(head) {
+  const col = {}, kind = head.findIndex(h => KIND.test(h)); if (kind >= 0) col.kind = kind;
+  for (const k in HEAD) for (const re of HEAD[k]) { const i = head.findIndex((h, j) => re.test(h) && !NOT[k].test(h) && !Object.values(col).includes(j)); if (i >= 0) { col[k] = i; if (k === "name") col.free = HEAD.name.indexOf(re) > 1; break; } }
+  return col;
+}
+
+const NOISE = /\ba\/c\b|\b(duitnow|qr|instant|transfer|trf|ibg|ibft|giro|fpx|payment|bayaran|pindahan|from|fr|dari|daripada|fund|received|inward|credit|tng|ewallet|e-wallet|m2u|mbb|cimb|rhb|ref|no)\b|\d{6,}|[*#:|/_]+/gi;
+// Money in that is not a gift. Only used on free-text bank descriptions, never on a column of names.
+const NOT_GIFT = /\b(salary|gaji|payroll|cash deposit|refund|reversal|cashback|rebate|interest|dividend|hibah paid|profit paid|loan|(opening|closing) balance|balance [bc]\/?f|brought forward)\b/i;
 
 export const tidyName = s => String(s).replace(/\b([asd])\/([lpo])\b/gi, "$1\u2044$2").replace(NOISE, " ").replace(/\s+/g, " ").trim().toLowerCase().replace(/(^|[\s'-])\p{L}/gu, c => c.toUpperCase()).replace(/\b([ASD])\u2044([lpo])\b/g, (_, a, b) => `${a.toLowerCase()}/${b}`).slice(0, 60);
 
@@ -46,33 +73,37 @@ export const tidyName = s => String(s).replace(/\b([asd])\/([lpo])\b/gi, "$1\u20
 export const greeting = n => n.split(/\s(?:bin|binti|bte?|a\/?l|a\/?p|s\/?o|d\/?o)\s/i)[0].split(" ").slice(0, 2).join(" ");
 
 export function readDonors(text, today = new Date()) {
-  const rows = splitRows(text), problems = { date: 0, amount: 0, outgoing: 0, name: 0, future: 0 };
+  const rows = splitRows(text), problems = { date: 0, amount: 0, outgoing: 0, name: 0, future: 0, other: 0, phone: 0 };
   if (!rows.length) return { donors: [], used: 0, problems, error: "The file is empty." };
-  const head = rows[0], col = {};
-  for (const k in HEAD) { const i = head.findIndex((h, j) => HEAD[k].test(h) && !Object.values(col).includes(j)); if (i >= 0) col[k] = i; }
-  // With separate debit and credit columns, only money that came in counts.
-  const credit = head.findIndex(h => /credit|kredit|money in|deposit|masuk/i.test(h)), split = credit >= 0 && head.some(h => /debit|money out|withdraw|keluar/i.test(h));
-  if (credit >= 0) col.amount = credit;
-  let body = rows.slice(1);
-  if (["date", "name", "amount"].some(k => !(k in col))) {
-    const r = rows.find(x => x.some(parseDate)) || [], d = r.findIndex(parseDate), a = r.findIndex((c, i) => i !== d && parseAmount(c) !== null), n = r.findIndex((c, i) => i !== d && i !== a && /\p{L}{2}/u.test(c));
+  // The header may come after a few title lines.
+  const at = rows.slice(0, 15).findIndex(r => { const c = columns(r); return "date" in c && "amount" in c && "name" in c && !r.some(x => parseDate(x)); });
+  let col, body;
+  if (at >= 0) { col = columns(rows[at]); body = rows.slice(at + 1); } else {
+    const r = rows.find(x => x.some(c => parseDate(c))) || [], d = r.findIndex(c => parseDate(c)), n = r.findIndex((c, i) => i !== d && /\p{L}{2}/u.test(c)), a = r.findIndex((c, i) => i !== d && i !== n && parseAmount(c) !== null);
     if (Math.min(d, a, n) < 0) return { donors: [], used: 0, problems, error: "I could not find a date, a name and an amount in each row." };
-    Object.assign(col, { date: d, amount: a, name: n }); body = rows;
+    col = { date: d, amount: a, name: n, free: true }; body = rows;
   }
-  const people = new Map(); let used = 0;
+  const split = at >= 0 && /credit|kredit|money in|deposit|masuk/i.test(rows[at][col.amount]) && rows[at].some(h => /debit|money out|withdraw|keluar/i.test(h));
+  const monthFirst = isMonthFirst(body.map(r => r[col.date] ?? "")), gifts = [];
   for (const r of body) {
-    const date = parseDate(r[col.date]), amount = parseAmount(r[col.amount]), name = tidyName(r[col.name] || ""), phone = (col.phone >= 0 ? r[col.phone] || "" : "").replace(/\D/g, "");
+    const date = parseDate(r[col.date] ?? "", monthFirst), amount = parseAmount(r[col.amount]), raw = r[col.name] || "";
     if (!date) { problems.date++; continue; }
     if (date > today) { problems.future++; continue; }
     if (amount === null) { problems[split && !r[col.amount] ? "outgoing" : "amount"]++; continue; }
-    if (amount <= 0) { problems.outgoing++; continue; }
+    if (amount <= 0 || (col.kind >= 0 && /^\s*(d|dr|debit|out|keluar)\b/i.test(r[col.kind] || ""))) { problems.outgoing++; continue; }
+    if (col.free && NOT_GIFT.test(raw)) { problems.other++; continue; }
+    const name = tidyName(col.free ? raw.replace(/\b(?=[A-Z0-9]*\d)[A-Z0-9]+\b/gi, " ") : raw), cell = col.phone >= 0 ? r[col.phone] || "" : "", phone = parsePhone(cell);
+    if (cell.trim() && !phone) problems.phone++;
     if (name.length < 2 && !phone) { problems.name++; continue; }
-    const id = phone || name.toLowerCase();
-    if (!people.has(id)) people.set(id, { id, name: name || "Friend", phone: phone.replace(/^0/, "60"), gifts: [] });
-    people.get(id).gifts.push({ date, amount }); used++;
+    gifts.push({ date, amount, name, phone });
   }
+  // One person can appear with and without a number. Same number, same person; no number, match on the name if only one person has it.
+  const people = new Map(), byName = new Map();
+  const add = (id, g) => { if (!people.has(id)) people.set(id, { id, name: g.name || "Friend", phone: g.phone, gifts: [] }); people.get(id).gifts.push({ date: g.date, amount: g.amount }); };
+  for (const g of gifts) if (g.phone) { add(g.phone, g); const k = g.name.toLowerCase(); byName.set(k, (byName.get(k) || new Set()).add(g.phone)); }
+  for (const g of gifts) if (!g.phone) { const k = g.name.toLowerCase(), same = byName.get(k); add(same?.size === 1 ? [...same][0] : k, g); }
   for (const p of people.values()) p.gifts.sort((a, b) => a.date - b.date);
-  return { donors: [...people.values()], used, problems, error: used ? null : "No gifts could be read from this list." };
+  return { donors: [...people.values()], used: gifts.length, problems, monthFirst, error: gifts.length ? null : "No gifts could be read from this list." };
 }
 
 // Invented donors for the demo. No real person.

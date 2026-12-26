@@ -40,7 +40,7 @@ export function scaleFor(lastGifts, model, assumed = 50) {
 }
 
 export function niceAmount(x) {
-  const steps = [5, 10, 15, 20, 30, 40, 50, 60, 80, 100, 120, 150, 200, 250, 300, 400, 500, 750, 1000, 1500, 2000, 3000, 5000];
+  const steps = [5, 10, 15, 20, 30, 40, 50, 60, 80, 100, 120, 150, 200, 250, 300, 400, 500, 750, 1000, 1500, 2000, 3000, 5000, 7500, 10000];
   return steps.reduce((a, b) => Math.abs(Math.log(b / x)) < Math.abs(Math.log(a / x)) ? b : a);
 }
 
@@ -51,16 +51,19 @@ export function rank(donors, model, asOf) {
   const scale = scaleFor(donors.map(d => d.gifts.at(-1).amount), model);
   return donors.map(d => {
     const f = features(d.gifts, asOf, scale), p = predict(model, f), sum = { size: 0, time: 0, habit: 0 };
+    // Past the largest gifts the model learned from, keep the same share of the last gift instead of a flat amount.
+    const top = model.grid.last_amount[0].at(-1), far = Math.max(1, f.last_amount / top);
     model.features.forEach((k, i) => { sum[SIZE.has(k) ? "size" : TIME.has(k) ? "time" : "habit"] += p.push[i]; });
     const why = Object.keys(sum).sort((a, b) => sum[b] - sum[a])[0];
-    return { ...d, months: f.months_since_last, chance: p.chance, value: p.value * scale, typical: p.typical * scale, ask: niceAmount(p.typical * scale), why };
+    return { ...d, months: f.months_since_last, chance: p.chance, value: p.value * scale * far, typical: p.typical * scale * far, ask: niceAmount(p.typical * scale * far), far: far > 1, why };
   }).sort((a, b) => b.value - a.value);
 }
 
 // Range of money raised if these people are messaged, by simulating who gives.
-export function range(list, draws = 600, seed = 7) {
+// "response" is how often people answer compared with the American test.
+export function range(list, response = 1, draws = 600, seed = 7) {
   let s = seed; const rnd = () => ((s = Math.imul(s, 48271) % 2147483647) & 2147483647) / 2147483647, out = [];
-  for (let i = 0; i < draws; i++) { let t = 0; for (const d of list) if (rnd() < d.chance) t += d.value / d.chance; out.push(t); }
+  for (let i = 0; i < draws; i++) { let t = 0; for (const d of list) if (rnd() < d.chance * response) t += d.value / d.chance; out.push(t); }
   out.sort((a, b) => a - b);
-  return { mean: list.reduce((a, d) => a + d.value, 0), low: out[Math.floor(draws * .1)], high: out[Math.floor(draws * .9)], none: list.reduce((a, d) => a * (1 - d.chance), 1) };
+  return { mean: list.reduce((a, d) => a + d.value, 0) * response, low: out[Math.floor(draws * .1)], high: out[Math.floor(draws * .9)], none: list.reduce((a, d) => a * (1 - d.chance * response), 1) };
 }
