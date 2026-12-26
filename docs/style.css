@@ -31,7 +31,7 @@ input[type=range]{padding:0;border:0;accent-color:var(--green)}
 .person:hover{background:#f8faf6}.n{color:var(--soft);font-variant-numeric:tabular-nums}.ask{font-weight:700;white-space:nowrap}.person::after{content:"›";color:var(--soft);transition:transform .15s;font-size:20px}
 details[open]>.person::after{transform:rotate(90deg)}.compose{padding:4px 16px 18px 62px}
 .plain{display:grid;grid-template-columns:1.3fr 2fr auto;gap:12px;align-items:center;padding:12px 16px}
-svg text{font:13px system-ui,sans-serif;fill:var(--soft)}.chart{position:relative}.tip{position:absolute;pointer-events:none;background:var(--ink);color:#fff;font-size:13px;padding:6px 9px;border-radius:8px;white-space:nowrap;transform:translate(-50%,-115%)}
+svg text{font:13px system-ui,sans-serif;fill:var(--soft)}.tip{font-size:14px;margin:4px 0 2px}
 .key{display:flex;gap:16px;font-size:13px;color:var(--soft)}.key i{display:inline-block;width:20px;border-top:3px solid var(--green);vertical-align:middle;margin-right:6px}.key i.r{border-top:2px dashed #7b8880}
 table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;padding:8px 10px 8px 0;border-bottom:1px solid var(--line)}td:last-child,th:last-child{text-align:right;font-variant-numeric:tabular-nums}
 .how{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:44px 0}.how ul{padding-left:18px;margin:8px 0 0}.how li{margin-bottom:7px}
