@@ -11,7 +11,7 @@ if (!b || !(+b.owed > 0) || !(+b.ask > 0) || !b.pet) { $("#page").innerHTML = '<
   $("#amounts").append(...[...opts, "Other"].map(v => { const l = document.createElement("label"), i = Object.assign(document.createElement("input"), { type: "radio", name: "amt", value: v, checked: v === ask }); l.append(i, v === "Other" ? v : rm(v)); return l; }));
   const amount = () => { const v = document.querySelector("[name=amt]:checked")?.value; return v === "Other" ? +$("#other").value : +v; };
   const sync = () => { const o = document.querySelector("[name=amt]:checked")?.value === "Other", a = amount(); $("#other-wrap").hidden = !o; $("#go").textContent = a >= 1 ? `Give ${rm(a + ($("#tip").checked ? 2 : 0))}${$("#monthly").checked ? " a month" : ""} (pretend payment)` : "Enter an amount"; $("#error").hidden = true; };
-  $("#form").oninput = sync; sync();
+  $("#form").oninput = sync; sync(); $("#go").disabled = false;
   $("#form").onsubmit = e => {
     e.preventDefault(); const a = amount(); if (!Number.isFinite(a) || a < 1 || a > 10000) { $("#error").textContent = "Enter an amount from RM1 to RM10,000."; $("#error").hidden = false; return; }
     $("#go").disabled = true; const all = read(); all.push({ id: short(b.id, 12), bill: billKey(b), amount: Math.round(a), monthly: $("#monthly").checked, tip: $("#tip").checked ? 2 : 0, at: Date.now() }); try { localStorage.setItem("ha_gifts", JSON.stringify(all)); } catch { /* private window */ }

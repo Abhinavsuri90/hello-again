@@ -229,8 +229,8 @@ print(pd.DataFrame(rows, columns=["group", "people", "model", "largest last gift
 """)
 md("""
 For people who have **given only once**, the model is of little use here: $724, against $719 for messaging everyone and
-$827 for sorting by the size of that one gift. In the learning folds (section 3) the same gap was small, $878 against
-$900, so we did not add a special rule. Adding one now, because of what the test rows show, would be tuning on the test.
+$827 for sorting by the size of that one gift. In the learning folds (section 3) the same gap was small, about $870
+against $900, so we did not add a special rule. Adding one now, because of what the test rows show, would be tuning on the test.
 In every other group shown, the model leads.
 
 ## 7. A rescuer has 200 donors, not 96,000
