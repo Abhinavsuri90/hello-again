@@ -13,7 +13,9 @@ export function parseDate(t) {
 }
 
 export function parseAmount(t) {
-  const s = String(t ?? "").replace(/rm|myr|\s|,/gi, "");
+  // Some banks put the sign last: 50.00+ or 50.00CR came in, 120.00- or 120.00DR went out.
+  let s = String(t ?? "").replace(/rm|myr|\s|,/gi, "");
+  const end = s.match(/^(\d+(?:\.\d+)?)(\+|-|cr|dr)$/i); if (end) s = (/^(-|dr)$/i.test(end[2]) ? "-" : "") + end[1];
   return /^[+-]?\d+(\.\d+)?$/.test(s) ? +s : null;
 }
 
@@ -38,13 +40,19 @@ const HEAD = {
 };
 const NOISE = /\b(duitnow|qr|instant|transfer|ibg|fpx|payment|bayaran|pindahan|from|dari|daripada|fund|received|credit|tng|ewallet|e-wallet|mbb|cimb|rhb|ref|no)\b|\d{6,}|[*#:|/_]+/gi;
 
-export const tidyName = s => String(s).replace(NOISE, " ").replace(/\s+/g, " ").trim().toLowerCase().replace(/(^|[\s'-])\p{L}/gu, c => c.toUpperCase()).slice(0, 60);
+export const tidyName = s => String(s).replace(/\b([asd])\/([lpo])\b/gi, "$1\u2044$2").replace(NOISE, " ").replace(/\s+/g, " ").trim().toLowerCase().replace(/(^|[\s'-])\p{L}/gu, c => c.toUpperCase()).replace(/\b([ASD])\u2044([lpo])\b/g, (_, a, b) => `${a.toLowerCase()}/${b}`).slice(0, 60);
+
+// The name to greet someone by: the part before "bin", "binti", "a/l" and so on, at most two words.
+export const greeting = n => n.split(/\s(?:bin|binti|bte?|a\/?l|a\/?p|s\/?o|d\/?o)\s/i)[0].split(" ").slice(0, 2).join(" ");
 
 export function readDonors(text, today = new Date()) {
   const rows = splitRows(text), problems = { date: 0, amount: 0, outgoing: 0, name: 0, future: 0 };
   if (!rows.length) return { donors: [], used: 0, problems, error: "The file is empty." };
   const head = rows[0], col = {};
   for (const k in HEAD) { const i = head.findIndex((h, j) => HEAD[k].test(h) && !Object.values(col).includes(j)); if (i >= 0) col[k] = i; }
+  // With separate debit and credit columns, only money that came in counts.
+  const credit = head.findIndex(h => /credit|kredit|money in|deposit|masuk/i.test(h)), split = credit >= 0 && head.some(h => /debit|money out|withdraw|keluar/i.test(h));
+  if (credit >= 0) col.amount = credit;
   let body = rows.slice(1);
   if (["date", "name", "amount"].some(k => !(k in col))) {
     const r = rows.find(x => x.some(parseDate)) || [], d = r.findIndex(parseDate), a = r.findIndex((c, i) => i !== d && parseAmount(c) !== null), n = r.findIndex((c, i) => i !== d && i !== a && /\p{L}{2}/u.test(c));
@@ -56,7 +64,7 @@ export function readDonors(text, today = new Date()) {
     const date = parseDate(r[col.date]), amount = parseAmount(r[col.amount]), name = tidyName(r[col.name] || ""), phone = (col.phone >= 0 ? r[col.phone] || "" : "").replace(/\D/g, "");
     if (!date) { problems.date++; continue; }
     if (date > today) { problems.future++; continue; }
-    if (amount === null) { problems.amount++; continue; }
+    if (amount === null) { problems[split && !r[col.amount] ? "outgoing" : "amount"]++; continue; }
     if (amount <= 0) { problems.outgoing++; continue; }
     if (name.length < 2 && !phone) { problems.name++; continue; }
     const id = phone || name.toLowerCase();

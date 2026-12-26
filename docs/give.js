@@ -1,6 +1,7 @@
 const $ = s => document.querySelector(s), rm = x => "RM" + Math.round(x).toLocaleString("en-MY"), short = (s, n) => String(s ?? "").slice(0, n);
 let b = null;
-try { const raw = atob(location.hash.slice(1).replace(/-/g, "+").replace(/_/g, "/")); b = JSON.parse(new TextDecoder().decode(Uint8Array.from(raw, c => c.charCodeAt(0)))); } catch { /* handled below */ }
+try { const raw = atob(location.hash.slice(1).replace(/-/g, "+").replace(/_/g, "/")); b = JSON.parse(new TextDecoder().decode(Uint8Array.from(raw, c => c.charCodeAt(0))));
+  if (Array.isArray(b)) b = Object.fromEntries(["pet", "owed", "reason", "clinic", "rescuer", "name", "ask", "id"].map((k, i) => [k, b[i]])); } catch { /* handled below */ }
 const read = () => { try { return JSON.parse(localStorage.getItem("ha_gifts")) || []; } catch { return []; } };
 if (!b || !(+b.owed > 0) || !(+b.ask > 0) || !b.pet) { $("#page").innerHTML = '<h1 style="font-size:28px">This link is incomplete</h1><p>Ask the rescuer to send it again, or <a href="./">open the demo</a>.</p>'; } else {
   const owed = Math.min(+b.owed, 1e6), ask = Math.min(Math.max(1, Math.round(+b.ask)), 1e4), round5 = x => Math.max(5, Math.round(x / 5) * 5), show = () => { const r = read().reduce((a, g) => a + g.amount, 0), left = Math.max(0, owed - r); $("#bar").style.width = Math.min(100, r / owed * 100) + "%"; $("#left").textContent = left ? `${rm(left)} of ${rm(owed)} still to pay.` : "The bill is fully paid."; return left; };

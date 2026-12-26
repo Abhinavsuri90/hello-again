@@ -1,5 +1,5 @@
 import { rank, range } from "./model.js";
-import { readDonors, sampleCsv } from "./donors.js";
+import { readDonors, sampleCsv, greeting } from "./donors.js";
 const $ = s => document.querySelector(s), today = new Date(), REST = 90, DAY = 864e5;
 const rm = x => "RM" + Math.round(x).toLocaleString("en-MY");
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -12,8 +12,8 @@ let bill = store.get("bill", SAMPLE_BILL), text = store.get("list", null), sampl
 let model, people = [], groups = { ask: [], thank: [], rest: [] }, tab = "ask", lang = store.get("lang", "en"), open = null;
 
 const monthYear = (d, l = lang) => d.toLocaleDateString(l === "ms" ? "ms-MY" : "en-GB", { month: "long", year: "numeric" });
-const firstNames = n => n.split(" ").slice(0, 2).join(" ");
-const link = p => { const b = { ...bill, name: firstNames(p.name), id: code(p.id), ask: p.ask }; return new URL("give.html#" + btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(b)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""), location.href).href; };
+const firstNames = greeting;
+const link = p => { const b = [bill.pet, +bill.owed, bill.reason, bill.clinic, bill.rescuer, firstNames(p.name), p.ask, code(p.id)]; return new URL("give.html#" + btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(b)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""), location.href).href; };
 
 function message(p) {
   const last = p.gifts.at(-1), v = { n: firstNames(p.name), m: monthYear(new Date(last.date)), a: rm(last.amount) };

@@ -1,7 +1,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import assert from "node:assert/strict";
 import { predict, features, rank, range, niceAmount } from "../docs/model.js";
-import { readDonors, parseDate, parseAmount, sampleCsv, tidyName } from "../docs/donors.js";
+import { readDonors, parseDate, parseAmount, sampleCsv, tidyName, greeting } from "../docs/donors.js";
 const model = JSON.parse(readFileSync(new URL("../docs/model.json", import.meta.url)));
 let n = 0; const ok = (name, fn) => { fn(); n++; console.log("ok  " + name); };
 const today = new Date(2026, 11, 26);
@@ -20,11 +20,19 @@ ok("dates are day first, and impossible dates are refused", () => {
   assert.equal(parseDate("03/04/2025").getMonth(), 3); assert.equal(parseDate("2025-04-03").getDate(), 3); assert.equal(parseDate("12 Mac 2025").getMonth(), 2);
   assert.equal(parseDate("31/02/2025"), null); assert.equal(parseDate("hello"), null);
 });
-ok("amounts", () => { assert.equal(parseAmount("RM 1,250.50"), 1250.5); assert.equal(parseAmount("-40.00"), -40); assert.equal(parseAmount("forty"), null); });
+ok("amounts", () => { assert.equal(parseAmount("RM 1,250.50"), 1250.5); assert.equal(parseAmount("-40.00"), -40); assert.equal(parseAmount("forty"), null); assert.equal(parseAmount("50.00+"), 50); assert.equal(parseAmount("1,120.00-"), -1120); assert.equal(parseAmount("20.00DR"), -20); assert.equal(parseAmount("20.00 CR"), 20); });
 ok("bank statement lines become people", () => {
   const r = readDonors("Tarikh,Butiran,Jumlah\n01/02/2025,DUITNOW QR 88812345 NURUL AISYAH,50.00\n04/06/2025,DUITNOW TRANSFER NURUL AISYAH,30.00\n05/06/2025,TNB BILL,-120.00\n99/99/2025,X Y,10\n01/01/2030,Late Person,10", today);
   assert.equal(r.donors.length, 1); assert.equal(r.donors[0].name, "Nurul Aisyah"); assert.equal(r.donors[0].gifts.length, 2);
   assert.deepEqual([r.problems.outgoing, r.problems.date, r.problems.future], [1, 1, 1]);
+});
+ok("separate debit and credit columns", () => {
+  const r = readDonors("Date,Description,Debit Amount,Credit Amount\n01/02/2025,FPX LIM MEI,,30.00\n02/02/2025,TNB BILL,120.00,", today);
+  assert.equal(r.donors.length, 1); assert.equal(r.donors[0].gifts[0].amount, 30); assert.equal(r.problems.outgoing, 1);
+});
+ok("Malaysian names are greeted properly", () => {
+  const g = s => greeting(tidyName(s));
+  assert.equal(g("KUMAR A/L RAJ"), "Kumar"); assert.equal(tidyName("KUMAR A/L RAJ"), "Kumar a/l Raj"); assert.equal(g("SITI BINTI ALI"), "Siti"); assert.equal(g("AHMAD FAIZ BIN OMAR"), "Ahmad Faiz"); assert.equal(g("LIM MEI YEE"), "Lim Mei"); assert.equal(g("Albin Sola"), "Albin Sola");
 });
 ok("a list without a header still works", () => assert.equal(readDonors("01/02/2025;Mei Lin;25\n02/03/2025;Raj;30", today).donors.length, 2));
 ok("empty and nonsense files give a clear message", () => { assert.ok(readDonors("", today).error); assert.ok(readDonors("lorem ipsum\ndolor", today).error); });
